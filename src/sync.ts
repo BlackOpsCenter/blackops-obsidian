@@ -1,7 +1,7 @@
 // The Obsidian side of syncing: reads/writes vault files and calls the API,
 // using the pure planners for every decision.
 
-import { Notice, TFile, TFolder, normalizePath, type TAbstractFile } from "obsidian";
+import { Notice, TFile, TFolder, Vault, normalizePath, type TAbstractFile } from "obsidian";
 import { ApiError, type BlackOpsApi } from "./api";
 import { sha256Hex } from "./crypto";
 import { getBlackopsId, markConflictCopy } from "./frontmatter";
@@ -219,8 +219,27 @@ export class SyncEngine {
 		}
 	}
 
+	/** Lists files inside the BlackOps folder only, without walking the rest of the vault. */
 	private filesUnderRoot(): TFile[] {
-		return this.app.vault.getFiles().filter((f) => isUnder(f.path, this.root));
+		const root = this.rootFolder();
+		if (!root) return [];
+		const files: TFile[] = [];
+		Vault.recurseChildren(root, (f) => {
+			if (f instanceof TFile && isUnder(f.path, this.root)) files.push(f);
+		});
+		return files;
+	}
+
+	/** Finds the BlackOps folder, matching each path segment without regard to case like isUnder does. */
+	private rootFolder(): TFolder | null {
+		let folder: TFolder = this.app.vault.getRoot();
+		for (const seg of cleanPath(this.root).toLowerCase().split("/")) {
+			if (!seg) return null;
+			const next = folder.children.find((c): c is TFolder => c instanceof TFolder && c.name.toLowerCase() === seg);
+			if (!next) return null;
+			folder = next;
+		}
+		return folder === this.app.vault.getRoot() ? null : folder;
 	}
 
 	private setRecord(note: RemoteNote, path: string, syncedText: string, hash: string): void {
