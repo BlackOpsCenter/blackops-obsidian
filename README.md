@@ -38,9 +38,11 @@ No analytics, no tracking, no other servers.
 
 Signing in creates a random secret on this device. It is kept in the app's local storage for this vault, never in your notes and never in the plugin's `data.json`, so it does not travel with vault sync or git. The sign-in page in your browser only gets a hash of it; after you approve the device, the plugin sends the secret itself with each request. **Sign out** forgets it on this device.
 
-## Install by hand
+## Install
 
-Until it is in the community plugin directory:
+In Obsidian, open **Settings → Community plugins → Browse**, search for **BlackOps Center**, then install and enable it. You can also find it at https://community.obsidian.md/plugins/blackops-center
+
+### Install by hand
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the latest release.
 2. Put them in `<your vault>/.obsidian/plugins/blackops-center/`.

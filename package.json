@@ -1,6 +1,6 @@
 {
   "name": "blackops-center-obsidian",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Two-way sync between BlackOps Center brains and a folder in your vault.",
   "main": "main.js",
   "type": "module",
