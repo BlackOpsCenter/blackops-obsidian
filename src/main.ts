@@ -71,13 +71,13 @@ export default class BlackOpsPlugin extends Plugin {
 			this.registerEvent(this.app.vault.on("rename", (f, old) => this.engine.onRename(f, old)));
 			void this.engine.pull();
 		});
-		this.registerDomEvent(document, "visibilitychange", () => {
-			if (document.visibilityState === "visible") void this.engine.pull();
+		this.registerDomEvent(activeDocument, "visibilitychange", () => {
+			if (activeDocument.visibilityState === "visible") void this.engine.pull();
 			else void this.engine.flushAll();
 		});
 		this.registerInterval(
 			window.setInterval(() => {
-				if (document.visibilityState === "visible") void this.engine.pull();
+				if (activeDocument.visibilityState === "visible") void this.engine.pull();
 			}, PULL_EVERY_MS),
 		);
 	}

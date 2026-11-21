@@ -75,6 +75,10 @@ describe("api client against a fake server", () => {
 		expect(calls.at(-1)!.url).toBe("https://example.test/api/obsidian/changes?brains=b1%2Cb2&limit=200");
 		const second = await api.changes("c1", ["b1"]);
 		expect(second).toMatchObject({ nextCursor: "c2", hasMore: false });
+		// A timestamptz cursor reaches the server byte for byte.
+		const ts = "2026-11-21 10:00:00.123456+00";
+		await api.changes(ts, ["b1"]);
+		expect(new URL(calls.at(-1)!.url).searchParams.get("since")).toBe(ts);
 	});
 
 	it("turns error bodies into ApiError with code, note and fix_url", async () => {

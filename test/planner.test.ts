@@ -214,3 +214,38 @@ describe("planPush", () => {
 		expect(planPush("BlackOps/Lawn/Unknown.md", null, null, pushCtx()).kind).toBe("none");
 	});
 });
+
+import { planFullPassCleanup, type CleanupContext } from "../src/planner";
+
+describe("planFullPassCleanup", () => {
+	const ctx = (over: Partial<CleanupContext> = {}): CleanupContext => ({
+		root: "BlackOps",
+		passBrains: new Set(["b1"]),
+		seen: new Set(["seen-1"]),
+		records: {
+			"seen-1": rec({ path: "BlackOps/Lawn/A.md" }),
+			"gone-1": rec({ path: "BlackOps/Lawn/B.md" }),
+			"other-brain": rec({ brainId: "b2", path: "BlackOps/Work/C.md" }),
+			held: rec({ path: "BlackOps/Lawn/D.md" }),
+		},
+		unmapped: {
+			"BlackOps/Lawn/Zip only.md": "zip-gone",
+			"BlackOps/Lawn/Zip kept.md": "seen-1",
+			"BlackOps/Work/Zip other.md": "zip-other",
+		},
+		brainIdByFolder: { lawn: "b1", work: "b2" },
+		hold: new Set(["held"]),
+		...over,
+	});
+
+	it("trashes files the full feed did not return for the brains it covered", () => {
+		expect(planFullPassCleanup(ctx())).toEqual([
+			{ path: "BlackOps/Lawn/B.md", id: "gone-1" },
+			{ path: "BlackOps/Lawn/Zip only.md", id: null },
+		]);
+	});
+
+	it("leaves brains outside the pass alone (e.g. a brain that turned GitHub-synced)", () => {
+		expect(planFullPassCleanup(ctx({ passBrains: new Set(["b3"]) }))).toEqual([]);
+	});
+});

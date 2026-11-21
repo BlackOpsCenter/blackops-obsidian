@@ -32,15 +32,14 @@ export class ConfirmDeleteModal extends Modal {
 					this.close();
 				}),
 			)
-			.addButton((b) =>
-				b
-					.setButtonText("Delete in BlackOps")
-					.setWarning()
-					.onClick(() => {
-						this.answer = true;
-						this.close();
-					}),
-			);
+			.addButton((b) => {
+				b.setButtonText("Delete in BlackOps").onClick(() => {
+					this.answer = true;
+					this.close();
+				});
+				// Red button styling; setDestructive() would need app 1.13, this plugin supports 1.8.7.
+				b.buttonEl.addClass("mod-warning");
+			});
 	}
 
 	onClose(): void {
@@ -68,7 +67,7 @@ export class LinkModal extends Modal {
 		const { contentEl } = this;
 		this.setTitle("Sign in with BlackOps");
 		contentEl.createEl("p", { text: "A BlackOps page opened in your browser. Check that it shows this code, then approve this device there." });
-		contentEl.createEl("div", { cls: "blackops-link-code", text: this.code });
+		contentEl.createDiv({ cls: "blackops-link-code", text: this.code });
 		this.statusEl = contentEl.createEl("p", { cls: "blackops-muted", text: "Waiting for approval…" });
 		this.actionsEl = contentEl.createDiv();
 		new Setting(this.actionsEl)

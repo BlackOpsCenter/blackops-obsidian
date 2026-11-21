@@ -26,6 +26,8 @@ export interface SyncState {
 	blockedNew: Record<string, { hash: string; message: string }>;
 	deviceId: string | null;
 	lastSync: number | null;
+	/** When the last full pass (no cursor) finished. */
+	lastFullPass: number | null;
 	lastError: ErrorInfo | null;
 }
 
@@ -55,6 +57,7 @@ export function emptyState(): SyncState {
 		blockedNew: {},
 		deviceId: null,
 		lastSync: null,
+		lastFullPass: null,
 		lastError: null,
 	};
 }

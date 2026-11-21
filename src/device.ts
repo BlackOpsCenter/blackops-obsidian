@@ -22,6 +22,7 @@ export function defaultDeviceName(p: PlatformFlags): string {
 
 /** Trimmed, single-line, at most 80 chars (the server's limit). */
 export function cleanDeviceName(name: string, fallback: string): string {
-	const s = name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+	const printable = Array.from(name, (ch) => (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127 ? " " : ch)).join("");
+	const s = printable.replace(/\s+/g, " ").trim().slice(0, 80);
 	return s || fallback;
 }

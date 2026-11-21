@@ -40,12 +40,13 @@ export function checkRootFolder(root: string, githubFolders: string[]): string |
 	return null;
 }
 
-const UNSAFE = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
+const UNSAFE = /[\\/:*?"<>|#^[\]]/g;
 
 /** A single safe path segment (folder or file base name). */
 export function safeSegment(name: string, fallback: string): string {
-	let s = name.replace(UNSAFE, " ").replace(/\s+/g, " ").trim();
-	s = s.replace(/^\.+/, "").replace(/[. ]+$/, "").trim();
+	const printable = Array.from(name, (ch) => (ch.charCodeAt(0) < 32 ? " " : ch)).join("");
+	let s = printable.replace(UNSAFE, " ").replace(/\s+/g, " ").trim();
+	s = s.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
 	if (!s || s === "..") s = fallback;
 	return s.slice(0, 120);
 }

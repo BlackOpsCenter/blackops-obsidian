@@ -164,3 +164,41 @@ export function planPush(path: string, content: string | null, hash: string | nu
 	if (!brainId || !ctx.activeBrains.has(brainId)) return { kind: "none", reason: "not in a synced brain folder" };
 	return { kind: "post", brainId, path, title: basename(path), content, hash };
 }
+
+// ---------- full pass cleanup ----------
+
+export interface CleanupContext {
+	root: string;
+	/** Brains the full pass covered. */
+	passBrains: Set<string>;
+	/** Every note id the full pass returned (deleted or not). */
+	seen: Set<string>;
+	records: Record<string, NoteRecord>;
+	/** path -> blackops_id, for files under root that carry an id but have no record. */
+	unmapped: Record<string, string>;
+	/** lowercase folder name -> brain id. */
+	brainIdByFolder: Record<string, string>;
+	/** Note ids to leave alone (e.g. a delete waiting for the user's answer). */
+	hold: Set<string>;
+}
+
+/**
+ * After a full pass (no cursor): notes hard-deleted in BlackOps, or moved to a brain this
+ * device doesn't sync, never come back as deleted. Any local file whose blackops_id the
+ * feed didn't return for its brain goes to the trash. `id` set = also forget that record.
+ */
+export function planFullPassCleanup(ctx: CleanupContext): { path: string; id: string | null }[] {
+	const out: { path: string; id: string | null }[] = [];
+	for (const [id, r] of Object.entries(ctx.records)) {
+		if (!ctx.passBrains.has(r.brainId) || ctx.seen.has(id) || ctx.hold.has(id)) continue;
+		if (!isUnder(r.path, ctx.root)) continue;
+		out.push({ path: r.path, id });
+	}
+	for (const [path, bid] of Object.entries(ctx.unmapped)) {
+		if (ctx.seen.has(bid) || ctx.records[bid] || ctx.hold.has(bid) || isConflictCopy(path)) continue;
+		const folder = brainFolderOf(path, ctx.root);
+		const brain = folder ? ctx.brainIdByFolder[folder.toLowerCase()] : undefined;
+		if (brain && ctx.passBrains.has(brain)) out.push({ path, id: null });
+	}
+	return out;
+}

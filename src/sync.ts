@@ -7,7 +7,7 @@ import { sha256Hex } from "./crypto";
 import { getBlackopsId, markConflictCopy } from "./frontmatter";
 import { merge3 } from "./merge";
 import { basename, cleanPath, conflictPath, dirname, isUnder, titleFromBase } from "./paths";
-import { findRecordByPath, planPull, planPush, type PullAction, type PushAction } from "./planner";
+import { findRecordByPath, planFullPassCleanup, planPull, planPush, type PullAction, type PushAction } from "./planner";
 import { activeBrainIds } from "./state";
 import type { NoteRecord, RemoteNote } from "./types";
 import type BlackOpsPlugin from "./main";
@@ -15,6 +15,8 @@ import { ConfirmDeleteModal } from "./modals";
 
 const PUSH_DELAY_MS = 5000;
 const FIRST_SYNC_NOTICE_AT = 50;
+/** How often to re-read every note, which is how hard deletes are noticed. */
+const FULL_PASS_EVERY_MS = 24 * 60 * 60 * 1000;
 
 const lc = (p: string): string => cleanPath(p).toLowerCase();
 
@@ -210,7 +212,8 @@ export class SyncEngine {
 		if (!f) return;
 		const release = this.hold([f.path]);
 		try {
-			await this.app.vault.trash(f, true);
+			// Follows the user's "deleted files" preference (system trash, vault trash, or delete).
+			await this.app.fileManager.trashFile(f);
 		} finally {
 			release();
 		}
@@ -248,14 +251,23 @@ export class SyncEngine {
 		const api = this.plugin.api();
 		if (!api) return;
 		this.state.brains = await api.brains();
+		// The brains list is the source of truth for sync mode; a brain switched back to
+		// plugin sync is no longer stopped.
+		this.state.stoppedBrains = this.state.stoppedBrains.filter((id) =>
+			this.state.brains.some((b) => b.id === id && b.sync === "github"),
+		);
 		const active = activeBrainIds(this.plugin.settings, this.state);
 		const key = active.join(",");
-		if (key !== this.state.cursorKey) {
+		// A changed set of brains (new, switched on, or switched from GitHub to plugin sync)
+		// starts a full pass, and so does a day without one.
+		if (key !== this.state.cursorKey || Date.now() - (this.state.lastFullPass ?? 0) > FULL_PASS_EVERY_MS) {
 			this.state.cursor = null;
 			this.state.cursorKey = key;
 		}
 		if (active.length > 0) {
-			const first = Object.keys(this.state.notes).length === 0 && this.state.cursor === null;
+			const full = this.state.cursor === null;
+			const first = Object.keys(this.state.notes).length === 0 && full;
+			const seen = new Set<string>();
 			let notice: Notice | null = null;
 			let done = 0;
 			let since = this.state.cursor;
@@ -264,13 +276,20 @@ export class SyncEngine {
 				if (first && !notice && (page.hasMore || page.notes.length >= FIRST_SYNC_NOTICE_AT)) {
 					notice = new Notice("BlackOps: first sync…", 0);
 				}
+				for (const n of page.notes) seen.add(n.id);
 				await this.applyPull(api, page.notes, new Set(active));
 				done += page.notes.length;
 				notice?.setMessage(`BlackOps: first sync, ${done} notes so far…`);
+				if (page.hasMore && page.nextCursor === since) throw new Error("BlackOps sent more changes without a new cursor.");
+				// Sent back exactly as the server gave it.
 				since = page.nextCursor;
 				this.state.cursor = since;
 				await this.plugin.saveAll();
 				if (!page.hasMore) break;
+			}
+			if (full) {
+				await this.cleanupAfterFullPass(new Set(active), seen);
+				this.state.lastFullPass = Date.now();
 			}
 			if (notice) {
 				notice.setMessage(`BlackOps: first sync done, ${done} notes.`);
@@ -282,6 +301,38 @@ export class SyncEngine {
 		const again = [...this.retry];
 		this.retry.clear();
 		for (const p of again) await this.pushPath(p);
+	}
+
+	private async cleanupAfterFullPass(passBrains: Set<string>, seen: Set<string>): Promise<void> {
+		const mapped = new Set(Object.values(this.state.notes).map((r) => lc(r.path)));
+		const unmapped: Record<string, string> = {};
+		for (const f of this.filesUnderRoot()) {
+			if (f.extension !== "md" || mapped.has(lc(f.path))) continue;
+			const id = getBlackopsId(await this.app.vault.read(f));
+			if (id) unmapped[f.path] = id;
+		}
+		const brainIdByFolder: Record<string, string> = {};
+		for (const b of this.state.brains) brainIdByFolder[b.folder.toLowerCase()] = b.id;
+		const gone = planFullPassCleanup({
+			root: this.root,
+			passBrains,
+			seen,
+			records: this.state.notes,
+			unmapped,
+			brainIdByFolder,
+			hold: new Set(this.pendingDeletes.values()),
+		});
+		let trashed = 0;
+		for (const g of gone) {
+			if (this.fileAt(g.path)) {
+				await this.trashFile(g.path);
+				trashed++;
+			}
+			if (g.id) delete this.state.notes[g.id];
+		}
+		if (trashed > 0) {
+			new Notice(`BlackOps: moved ${trashed} file${trashed === 1 ? "" : "s"} to the trash: deleted in BlackOps or moved to a brain this device doesn't sync.`, 10000);
+		}
 	}
 
 	private async applyPull(api: BlackOpsApi, notes: RemoteNote[], active: Set<string>): Promise<void> {

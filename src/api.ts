@@ -101,7 +101,8 @@ export class BlackOpsApi {
 
 	async me(): Promise<{ deviceId: string; deviceName: string }> {
 		const j = await this.call("GET", "/api/obsidian/me");
-		return { deviceId: String(j["device_id"] ?? ""), deviceName: String(j["device_name"] ?? "") };
+		const str = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+		return { deviceId: str(j["device_id"]), deviceName: str(j["device_name"]) };
 	}
 
 	async brains(): Promise<Brain[]> {
@@ -110,14 +111,15 @@ export class BlackOpsApi {
 		return list.filter(isBrain);
 	}
 
-	async changes(since: string | null, brainIds: string[], limit = 200): Promise<{ notes: RemoteNote[]; nextCursor: string; hasMore: boolean }> {
+	async changes(since: string | null, brainIds: string[], limit = 200): Promise<{ notes: RemoteNote[]; nextCursor: string | null; hasMore: boolean }> {
 		const q = new URLSearchParams();
 		if (since) q.set("since", since);
 		q.set("brains", brainIds.join(","));
 		q.set("limit", String(limit));
 		const j = await this.call("GET", `/api/obsidian/changes?${q.toString()}`);
 		const notes = Array.isArray(j["notes"]) ? j["notes"].filter(isRemoteNote) : [];
-		const nextCursor = typeof j["next_cursor"] === "string" ? j["next_cursor"] : (since ?? "");
+		// The cursor goes back exactly as the server gave it.
+		const nextCursor = typeof j["next_cursor"] === "string" && j["next_cursor"] !== "" ? j["next_cursor"] : since;
 		return { notes, nextCursor, hasMore: j["has_more"] === true };
 	}
 
