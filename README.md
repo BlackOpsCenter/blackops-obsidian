@@ -14,7 +14,7 @@ This is a third-party plugin made by BlackOps Center. It is not made or endorsed
 - A new note you make inside a brain folder becomes a new note in that brain.
 - Renaming a file renames the note. Deleting a file asks first (you can turn that off), then archives the note in BlackOps. BlackOps never hard-deletes.
 - If a note changed here and in BlackOps at the same time, the plugin merges the two when the edits don't overlap. When they do, the BlackOps version keeps the file name and your text is saved next to it as `<name> (conflict, <device>, <date>).md`. Nothing is overwritten silently.
-- If BlackOps refuses a change (for example, it looks like it contains a password or key), your text stays here and you get a message.
+- If BlackOps refuses a change (for example, it looks like it contains an API key, token or private key), your text stays here and you get a message.
 
 ## What it touches
 
